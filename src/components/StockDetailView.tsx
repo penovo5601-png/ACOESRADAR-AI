@@ -7,6 +7,7 @@ import { StockNews } from "./StockNews";
 import { ScenarioPanel } from "./ScenarioPanel";
 import { FundamentalsPanel } from "./FundamentalsPanel";
 import { EvidencePanel } from "./EvidencePanel";
+import { ResearchPanel } from "./ResearchPanel";
 import { GuidePanel } from "./GuidePanel";
 import {
   TrendingUp,
@@ -201,6 +202,7 @@ export function StockDetailView({ stock, onAddToWatchlist, isWatchlisted = false
       </div>
 
       <EvidencePanel decision={stock.evidence} symbol={stock.symbol} />
+      <ResearchPanel brief={stock.research} />
       <div className="rounded-xl border border-amber-800/50 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
         O parecer de execução acima exige evidência suficiente. A direção estatística abaixo (SOBE/DESCE) é apenas uma hipótese sujeita a erros, não uma recomendação institucional nem uma probabilidade calibrada.
       </div>

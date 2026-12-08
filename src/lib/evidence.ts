@@ -44,7 +44,7 @@ export function buildEvidenceDecision(s: StockFullAnalysis): EvidenceDecision {
   if (f.available) {
     const per = g.fundamentals.per;
     add("Avaliação relativa", `P/E ${per?.toFixed(1) ?? "N/D"} vs mediana de pares ${g.fundamentals.peerMedian.per?.toFixed(1) ?? "N/D"}; ROE ${g.fundamentals.roe?.toFixed(1) ?? "N/D"}%`, "TradingView (scanner financeiro)", tradingUrl, now, g.fundamentals.verdict + `. ${g.fundamentals.peers.filter(p => !p.isSelf).length} pares selecionados por setor/região; múltiplos não bastam isoladamente.`);
-    add("Valor intrínseco — cenários, não cotação", `Graham ${f.intrinsic.graham?.toFixed(2) ?? "N/D"}; DCF ${f.intrinsic.dcf?.toFixed(2) ?? "N/D"}; valor justo composto ${f.intrinsic.average?.toFixed(2) ?? "N/D"} ${s.currency}`, "TradingView + fórmulas explícitas do site", tradingUrl, now, `Depende de hipóteses de crescimento e taxa de desconto; margem de segurança ${f.intrinsic.marginOfSafetyPct?.toFixed(1) ?? "N/D"}%. Não é preço-alvo da Goldman Sachs/JPMorgan.`);
+    add("Valor intrínseco — cenários, não cotação", `Graham ${f.intrinsic.graham?.toFixed(2) ?? "N/D"}; Modelo EPS descontado ${f.intrinsic.dcf?.toFixed(2) ?? "N/D"}; valor justo composto ${f.intrinsic.average?.toFixed(2) ?? "N/D"} ${s.currency}`, "TradingView + fórmulas explícitas do site", tradingUrl, now, `O modelo EPS não é um DCF de FCF; depende de hipóteses de crescimento, taxa de desconto e múltiplo terminal. Margem de segurança ${f.intrinsic.marginOfSafetyPct?.toFixed(1) ?? "N/D"}%. Não é preço-alvo da Goldman Sachs/JPMorgan.`);
   }
   if (s.news.freshCount > 0) add("Notícias ≤72h", `${s.news.freshCount} recentes · ${s.news.staleCount} antigas sem peso · impacto ${s.news.scoreImpact > 0 ? "+" : ""}${s.news.scoreImpact} pontos`, "Yahoo Finance + Google Notícias", null, now, "Sentimento lexical de manchetes, não leitura do conteúdo completo; não constitui recomendação.");
 
@@ -68,6 +68,7 @@ export function buildEvidenceDecision(s: StockFullAnalysis): EvidenceDecision {
   const caveats = [
     "Nenhum banco de investimento emitiu aqui uma recomendação: sem relatório datado e identificado, não atribuímos opinião a Goldman Sachs ou J.P. Morgan.",
     "O modelo não foi validado externamente nem calibrado como previsão fiável; percentuais Monte Carlo dependem de hipóteses e não garantem o resultado.",
+    "A estimativa de valor intrínseco é sensível às hipóteses; o modelo EPS não é FCFF/FCFE. Validar com relatórios e cenários alternativos.",
     "Cotações de fontes públicas podem ser atrasadas; confirmação com bolsa, relatório de resultados e comunicações da emitente antes de transacionar.",
     ...(coverage !== "Suficiente" ? ["Cobertura limitada: o mais prudente é aguardar dados suficientes e confirmação dos sinais."] : []),
   ];
@@ -86,6 +87,10 @@ export function buildEvidenceDecision(s: StockFullAnalysis): EvidenceDecision {
     references: [
       { title: "Goldman Sachs — research vs sales notes", url: "https://www.goldmansachs.com/disclaimer/sales-and-trading-invest-rec-disclosures", note: "Distingue opiniões comerciais de investigação independente. Referência metodológica, NÃO recomendação sobre esta ação." },
       { title: "J.P. Morgan AM — hipóteses de mercado de longo prazo", url: "https://am.jpmorgan.com/us/en/asset-management/institutional/insights/portfolio-insights/ltcma/", note: "Horizonte 10–15 anos e classes de ativos: NÃO prevê +6% em dois meses nem recomenda esta ação." },
+      { title: "CFA Institute — metodologia FCFF/FCFE", url: "https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation", note: "Explica um verdadeiro DCF de fluxos de caixa; mostra os limites do modelo simplificado de EPS do site." },
+      { title: "SEC — relatórios e filings EDGAR", url: "https://www.sec.gov/search-filings/edgar-application-programming-interfaces", note: "Fonte primária para filings de emitentes dos EUA, quando aplicável." },
+      { title: "BCE — dados de taxas oficiais", url: "https://data-api.ecb.europa.eu/", note: "Contexto de custo do capital da Zona Euro, não uma recomendação de ação." },
+      { title: "FRED — séries macro oficiais", url: "https://fred.stlouisfed.org/", note: "Dados económicos históricos, não sinais de compra automáticos." },
     ],
   };
 }

@@ -92,7 +92,7 @@ export function FundamentalsPanel({ r, price, currency }: { r: FundamentalReport
             { l: "Preço atual", v: price, hl: true },
             { l: "Nº de Graham", v: r.intrinsic.graham },
             { l: "Graham c/ crescimento", v: r.intrinsic.grahamGrowth },
-            { l: "DCF (5 anos)", v: r.intrinsic.dcf },
+            { l: "Modelo EPS (5 anos)", v: r.intrinsic.dcf },
             { l: "EV/EBITDA justo", v: r.intrinsic.evEbitdaFair },
             { l: "Alvo analistas", v: r.intrinsic.analystTarget },
           ].map((m) => (

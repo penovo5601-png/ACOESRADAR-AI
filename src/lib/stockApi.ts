@@ -8,6 +8,7 @@ import { buildFundamentalReport, FundamentalReport } from "./fundamentals";
 import { buildGuideAnalysis, GuideAnalysis } from "./guide";
 import { fetchPeers } from "./peers";
 import { buildEvidenceDecision, type EvidenceDecision } from "./evidence";
+import { buildResearchBrief, fetchExternalContext, type ResearchBrief } from "./research";
 
 export interface StockFullAnalysis {
   symbol: string;
@@ -38,6 +39,7 @@ export interface StockFullAnalysis {
   guide: GuideAnalysis;
   candleSource: string;
   evidence: EvidenceDecision;
+  research: ResearchBrief;
   dataNotes: string[];
   lastUpdated: string;
 }
@@ -174,9 +176,12 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
     candleSource: syntheticHistory ? "sintética" : cr.source,
     dataNotes,
     evidence: null as unknown as EvidenceDecision,
+    research: null as unknown as ResearchBrief,
     lastUpdated: new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
   };
   result.evidence = buildEvidenceDecision(result);
+  const external = await fetchExternalContext(cleanSymbol, metaCurrency);
+  result.research = buildResearchBrief(result, external);
   return result;
 }
 

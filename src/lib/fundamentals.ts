@@ -232,7 +232,7 @@ export function buildFundamentalReport(rawInput: FundamentalRaw | null, price: n
 
   // ---------- Valuation & valor intrínseco ----------
   const pe = g("price_earnings_ttm"), pb = g("price_book_fq"), evEbitda = g("enterprise_value_ebitda_ttm"), bvps = g("book_value_per_share_fq"), shares = g("total_shares_outstanding_fundamental"), ev = g("enterprise_value_fq"), mcap = g("market_cap_basic");
-  const notes: string[] = [];
+  const notes: string[] = ["Modelo EPS: projeta lucro por ação por 5 anos, desconta a 9% e assume P/E terminal 12x; NÃO é um DCF de fluxos de caixa livre (FCFF/FCFE) nem uma avaliação auditada."];
   if (converted) notes.push(`Fundamentais convertidos de ${String(rawInput?.fundamental_currency_code ?? "USD")} para ${String(rawInput?.currency ?? "")} (taxa implícita ${fxRate.toFixed(4)}).`);
   const graham = eps != null && bvps != null && eps > 0 && bvps > 0 ? Math.sqrt(22.5 * eps * bvps) : null;
   if (graham == null) notes.push("Número de Graham indisponível (EPS ou valor contabilístico ≤ 0).");
@@ -241,7 +241,7 @@ export function buildFundamentalReport(rawInput: FundamentalRaw | null, price: n
   const gCap = /energy|mineral|process|utilit|finance|transport/.test(sectorLower) ? 6 : 15;
   const gEst = epsG != null && revG != null ? clamp((epsG * 0.4 + revG * 0.6), -5, gCap) : revG != null ? clamp(revG, -5, gCap) : null;
   const grahamGrowth = eps != null && eps > 0 && gEst != null ? (eps * (8.5 + 2 * Math.max(0, gEst)) * 4.4) / 4.5 : null;
-  // DCF simplificado 5 anos sobre EPS: crescimento gEst (decrescente), desconto 9%, terminal 12x
+  // Modelo simplificado de EPS descontado (NÃO é um DCF FCFF/FCFE): crescimento gEst, desconto 9%, terminal 12x
   let dcf: number | null = null;
   if (eps != null && eps > 0) {
     const gr = clamp(gEst ?? 4, 0, gCap) / 100; let e = eps, sum = 0;
