@@ -37,6 +37,8 @@ export function ScenarioPanel({ scenario, currency }: { scenario: ScenarioResult
         </div>
       )}
 
+      <p className="rounded-xl border border-amber-800/50 bg-amber-950/20 p-3 text-xs text-amber-100">Monte Carlo e backtest são exercícios condicionais com hipóteses (retornos passados, janelas parcialmente sobrepostas, sem custos). Não são probabilidades calibradas nem certificação de capacidade preditiva.</p>
+
       {/* Cenários */}
       <div>
         <h4 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400"><Brain className="h-4 w-4 text-indigo-400" /> Cenários projetados ({scenario.horizonDays} sessões)</h4>

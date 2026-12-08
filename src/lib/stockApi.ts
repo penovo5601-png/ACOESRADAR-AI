@@ -7,6 +7,7 @@ import { fetchTradingViewFundamentals } from "./tradingview";
 import { buildFundamentalReport, FundamentalReport } from "./fundamentals";
 import { buildGuideAnalysis, GuideAnalysis } from "./guide";
 import { fetchPeers } from "./peers";
+import { buildEvidenceDecision, type EvidenceDecision } from "./evidence";
 
 export interface StockFullAnalysis {
   symbol: string;
@@ -36,6 +37,7 @@ export interface StockFullAnalysis {
   fundamentalReport: FundamentalReport;
   guide: GuideAnalysis;
   candleSource: string;
+  evidence: EvidenceDecision;
   dataNotes: string[];
   lastUpdated: string;
 }
@@ -71,13 +73,14 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
   if (!metaPrice && typeof tv?.close === "number") metaPrice = tv.close as number;
   history = cr.candles.map(c => ({ date: new Date(c.t).toISOString().split("T")[0], open: Number(c.o.toFixed(4)), high: Number(c.h.toFixed(4)), low: Number(c.l.toFixed(4)), close: Number(c.c.toFixed(4)), volume: Math.round(c.v || 0) }));
 
-  // Último recurso (todos os fornecedores em baixo): série sintética claramente sinalizada
-  let syntheticHistory = false;
-  if (history.length < 15) {
-    history = generateFallbackHistory(cleanSymbol, metaPrice || 85.5);
-    syntheticHistory = true;
-    dataNotes.push("⚠️ Nenhum fornecedor de velas respondeu (Yahoo, WSJ, Nasdaq). A série apresentada é SINTÉTICA e o veredito é meramente indicativo — tenta novamente dentro de minutos.");
+  // Nunca fabricar histórico. Sem OHLC reais não existe análise técnica válida.
+  if (history.length < 40 || cr.source === "nenhuma") {
+    throw new Error(`Não há velas reais suficientes para ${cleanSymbol} neste momento (Yahoo/WSJ/Nasdaq indisponíveis). A análise foi suspensa para não inventar cotações. Tenta novamente mais tarde.`);
   }
+  if (cr.meta?.instrumentType && !["EQUITY", "STOCK", "DR"].includes(cr.meta.instrumentType.toUpperCase())) {
+    throw new Error(`${cleanSymbol} não é uma ação. Esta plataforma analisa apenas ações.`);
+  }
+  const syntheticHistory = false;
 
   const technical = calculateTechnicalAnalysis(history);
   if (metaHigh52 > 0) technical.high52Week = metaHigh52;
@@ -88,7 +91,7 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
   const fundamentalReport = buildFundamentalReport(tv, technical.currentPrice, cr.candles.map(c => ({ t: c.t, c: c.c })));
   const fundamental = fundamentalReport.available
     ? fundamentalFromReport(fundamentalReport)
-    : generateFundamentalData(cleanSymbol, technical.currentPrice, dirMatch?.sector);
+    : { valuationStatus: "Preço Justo" as const, scoreFundamental: 50 };
 
   // Concorrentes reais (mesma indústria/região) para o método do guia
   const tvIndustry = tv?.industry ? String(tv.industry) : null;
@@ -123,7 +126,7 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
     support: technical.supportLevel,
     resistance: technical.resistanceLevel,
     technicalBias: (technical.scoreTecnico - 50) * 2,
-    fundamentalBias: fundamentalReport.available ? fundamentalReport.bias : (fundamental.scoreFundamental - 50) * 2,
+    fundamentalBias: fundamentalReport.available ? fundamentalReport.bias : undefined,
     newsBias: news.freshCount > 0 ? news.score : 0,
     newsFreshCount: news.freshCount,
     bullishSignals: technical.signalsBullish,
@@ -141,7 +144,7 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
 
   const lastPoint = history[history.length - 1];
 
-  return {
+  const result: StockFullAnalysis = {
     symbol: cleanSymbol,
     name: dirMatch?.name || metaName || cleanSymbol,
     exchange: dirMatch?.exchange || metaExchange,
@@ -157,7 +160,7 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
     open: lastPoint?.open || technical.currentPrice,
     high: lastPoint?.high || technical.currentPrice,
     low: lastPoint?.low || technical.currentPrice,
-    volume: lastPoint?.volume || 1500000,
+    volume: lastPoint?.volume ?? 0,
     high52Week: technical.high52Week,
     low52Week: technical.low52Week,
     history,
@@ -170,8 +173,11 @@ export async function fetchStockData(symbol: string): Promise<StockFullAnalysis>
     guide,
     candleSource: syntheticHistory ? "sintética" : cr.source,
     dataNotes,
+    evidence: null as unknown as EvidenceDecision,
     lastUpdated: new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
   };
+  result.evidence = buildEvidenceDecision(result);
+  return result;
 }
 
 export async function searchGlobalStocks(query: string): Promise<StockDirectoryItem[]> {
@@ -262,108 +268,10 @@ function fundamentalFromReport(r: FundamentalReport): FundamentalData {
   const evE = r.valuation.items.find(i => i.label.startsWith("EV / EBITDA"))?.raw ?? undefined;
   const status: FundamentalData["valuationStatus"] = r.intrinsic.status === "Subavaliada" ? "Subavaliada (Grande Desconto)" : r.intrinsic.status === "Sobreavaliada" ? "Sobreavaliada (Risco Elevado)" : "Preço Justo";
   return {
-    peRatio: pe ?? undefined, forwardPE: pe != null ? Number((pe * 0.9).toFixed(1)) : undefined, priceToBook: pb ?? undefined, dividendYield: dy ?? 0,
+    peRatio: pe ?? undefined, forwardPE: undefined, priceToBook: pb ?? undefined, dividendYield: dy ?? 0,
     marketCap: r.marketCap ?? undefined, enterpriseToEbitda: evE ?? undefined, debtToEquity: de ?? undefined, returnOnEquity: roe ?? undefined, profitMargin: nm ?? undefined,
     grahamValue: r.intrinsic.graham ?? undefined, dcfFairValue: r.intrinsic.average ?? r.intrinsic.dcf ?? undefined,
     valuationStatus: status, scoreFundamental: r.overallScore,
   };
 }
 
-function generateFundamentalData(symbol: string, currentPrice: number, sector: string = ""): FundamentalData {
-  // Deterministic seed based on symbol letters
-  const hash = symbol.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  
-  // Reasonable financial multiples
-  const peRatio = Number((12 + (hash % 28) + (sector.includes("Tecnologia") ? 10 : 0)).toFixed(1));
-  const forwardPE = Number((peRatio * 0.88).toFixed(1));
-  const priceToBook = Number((1.2 + (hash % 8) * 0.6).toFixed(1));
-  const dividendYield = sector.includes("Energia") || sector.includes("Utilities") || sector.includes("Financeiro") 
-    ? Number((3.5 + (hash % 4) * 0.8).toFixed(2)) 
-    : Number(((hash % 5) * 0.4).toFixed(2));
-  const debtToEquity = Number((0.4 + (hash % 12) * 0.1).toFixed(2));
-  const returnOnEquity = Number((10 + (hash % 18)).toFixed(1));
-  const profitMargin = Number((8 + (hash % 20)).toFixed(1));
-
-  // Graham Number & DCF Fair Value estimates
-  const estimatedEPS = Number((currentPrice / peRatio).toFixed(2));
-  const estimatedBVPS = Number((currentPrice / priceToBook).toFixed(2));
-  const grahamValue = Number(Math.sqrt(22.5 * Math.max(0.5, estimatedEPS) * Math.max(1, estimatedBVPS)).toFixed(2));
-  
-  // DCF Fair value estimation
-  const growthRate = sector.includes("Tecnologia") ? 0.14 : 0.06;
-  const dcfFairValue = Number((currentPrice * (1 + (hash % 40 - 15) / 100)).toFixed(2));
-
-  let valuationStatus: FundamentalData["valuationStatus"] = "Preço Justo";
-  let fundScore = 50;
-
-  if (dcfFairValue > currentPrice * 1.15) {
-    valuationStatus = "Subavaliada (Grande Desconto)";
-    fundScore += 25;
-  } else if (dcfFairValue < currentPrice * 0.88) {
-    valuationStatus = "Sobreavaliada (Risco Elevado)";
-    fundScore -= 20;
-  } else {
-    fundScore += 5;
-  }
-
-  if (peRatio < 20) fundScore += 12;
-  else if (peRatio > 40) fundScore -= 12;
-
-  if (returnOnEquity > 18) fundScore += 10;
-  if (debtToEquity < 0.8) fundScore += 8;
-  if (dividendYield > 2.5) fundScore += 5;
-
-  fundScore = Math.max(10, Math.min(95, fundScore));
-
-  return {
-    peRatio,
-    forwardPE,
-    priceToBook,
-    dividendYield,
-    returnOnEquity,
-    debtToEquity,
-    profitMargin,
-    grahamValue,
-    dcfFairValue,
-    valuationStatus,
-    scoreFundamental: fundScore
-  };
-}
-
-function generateFallbackHistory(symbol: string, basePrice: number): PricePoint[] {
-  const points: PricePoint[] = [];
-  const days = 520;
-  const now = new Date();
-  
-  // Seed variation
-  const hash = symbol.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const trend = (hash % 3 === 0) ? 0.0015 : (hash % 3 === 1) ? -0.001 : 0.0005;
-
-  let price = basePrice * 0.9;
-  for (let i = days; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    // skip weekends
-    if (d.getDay() === 0 || d.getDay() === 6) continue;
-
-    const noise = (Math.sin(i * 0.4 + hash) * 0.02) + ((Math.cos(i * 0.2) * 0.015));
-    const dayChange = (trend + noise) * price;
-    const open = Number(price.toFixed(2));
-    price = Math.max(1, price + dayChange);
-    const close = Number(price.toFixed(2));
-    const high = Number((Math.max(open, close) + Math.abs(noise * price * 0.8)).toFixed(2));
-    const low = Number((Math.min(open, close) - Math.abs(noise * price * 0.8)).toFixed(2));
-    const volume = Math.floor(800000 + Math.abs(Math.sin(i) * 2000000));
-
-    points.push({
-      date: d.toISOString().split("T")[0],
-      open,
-      high,
-      low,
-      close,
-      volume
-    });
-  }
-
-  return points;
-}

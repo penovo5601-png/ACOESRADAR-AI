@@ -314,7 +314,7 @@ export function ChartPhotoAnalyzer() {
           {/* Quick Demo Sample Charts */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-2.5">
-              Experimentar Instantaneamente com Gráficos Reais:
+              Exemplos ilustrativos (desenhos SVG; não são dados reais):
             </span>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {SAMPLE_CHARTS.map((sample) => (
@@ -338,7 +338,7 @@ export function ChartPhotoAnalyzer() {
               {/* Verdict Card */}
               <div
                 className={`rounded-3xl border p-6 shadow-2xl ${
-                  analysisResult.verdict === "SOBE"
+                  analysisResult.verdict === "NEUTRO" ? "bg-gradient-to-br from-amber-950 via-slate-900 to-slate-950 border-amber-500/50" : analysisResult.verdict === "SOBE"
                     ? "bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-emerald-500/50"
                     : "bg-gradient-to-br from-rose-950 via-slate-900 to-slate-950 border-rose-500/50"
                 }`}
@@ -355,7 +355,7 @@ export function ChartPhotoAnalyzer() {
                           analysisResult.verdict === "SOBE" ? "text-emerald-400" : "text-rose-400"
                         }`}
                       >
-                        {analysisResult.verdict === "SOBE" ? "▲ SOBE!" : "▼ DESCE!"}
+                        {analysisResult.verdict === "NEUTRO" ? "⚖️ INDEFINIDO" : analysisResult.verdict === "SOBE" ? "▲ SOBE!" : "▼ DESCE!"}
                       </span>
                     </div>
                   </div>

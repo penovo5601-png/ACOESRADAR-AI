@@ -224,8 +224,8 @@ export function runScenarioEngine(input: ScenarioInput): ScenarioResult {
   let reliability: ScenarioResult["backtest"]["reliability"] = "N/D";
   let reliabilityLabel = "Histórico insuficiente para validar o modelo neste título";
   if (overallAccuracy != null && directional >= 8) {
-    if (overallAccuracy >= 65) { reliability = "A"; reliabilityLabel = `Modelo fiável neste título: acertou ${overallAccuracy.toFixed(0)}% das ${directional} previsões direcionais (walk-forward, ${H} sessões)`; }
-    else if (overallAccuracy >= 55) { reliability = "B"; reliabilityLabel = `Modelo com vantagem moderada: ${overallAccuracy.toFixed(0)}% de acerto em ${directional} previsões`; }
+    if (overallAccuracy >= 65) { reliability = "A"; reliabilityLabel = `Resultado histórico favorável neste título (não prova capacidade preditiva): acertou ${overallAccuracy.toFixed(0)}% das ${directional} previsões direcionais (walk-forward, ${H} sessões)`; }
+    else if (overallAccuracy >= 55) { reliability = "B"; reliabilityLabel = `Acerto histórico observado: ${overallAccuracy.toFixed(0)}% de acerto em ${directional} previsões`; }
     else { reliability = "C"; reliabilityLabel = `Atenção: o modelo só acertou ${overallAccuracy.toFixed(0)}% em ${directional} previsões neste título — confiança reduzida`; }
   }
   const backtest: ScenarioResult["backtest"] = {
@@ -313,8 +313,8 @@ export function runScenarioEngine(input: ScenarioInput): ScenarioResult {
     hasFund ? `2) Fundamentos: viés ${fundBias > 0 ? "+" : ""}${fundBias.toFixed(0)} (valuation e qualidade).` : `2) Fundamentos: não disponíveis para este título (peso redistribuído).`,
     `3) Notícias ≤72h: ${input.newsFreshCount} com impacto, viés ${input.newsBias > 0 ? "+" : ""}${input.newsBias} (notícias mais antigas foram ignoradas).`,
     `0) Qualidade dos dados: ${dataQualityNote}`,
-    `4) Monte Carlo (${PATHS} trajetórias, ${H} sessões, bootstrap de ${rets.length} retornos reais): ${tiltedRun.pUp.toFixed(0)}% de fechar acima do preço atual (estatística pura: ${neutralRun.pUp.toFixed(0)}%); alvo antes do stop em ${tiltedRun.pT.toFixed(0)}% dos casos.`,
-    `5) Backtest walk-forward: ${reliabilityLabel}.`,
+    `4) Monte Carlo ilustrativo, não calibrado (${PATHS} trajetórias, ${H} sessões, bootstrap de ${rets.length} retornos reais): ${tiltedRun.pUp.toFixed(0)}% de fechar acima do preço atual (estatística pura: ${neutralRun.pUp.toFixed(0)}%); alvo antes do stop em ${tiltedRun.pT.toFixed(0)}% dos casos.`,
+    `5) Backtest walk-forward (janelas parcialmente sobrepostas, sem custos/spread, sujeito a viés de seleção): ${reliabilityLabel}. Não prova desempenho futuro.`,
     `6) Cenários: Bull ${Math.round(pBull)}% · Base ${Math.round(pBase)}% · Bear ${Math.round(pBear)}%.`,
     `7) Validação: ${passed}/${checks.length} verificações aprovadas (${grade})${contradictions.length ? `, ${contradictions.length} contradição(ões) detetada(s)` : ""}.`,
     `⇒ Veredito: ${direction} com ${probability}% de probabilidade e ${confidence}% de confiança (${confidenceLabel}).`

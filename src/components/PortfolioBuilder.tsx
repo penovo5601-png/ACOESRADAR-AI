@@ -50,6 +50,9 @@ export function PortfolioBuilder({ onSelectStock }: { onSelectStock?: (s: string
 
       {data && (
         <>
+          <div className="rounded-2xl border border-amber-700/50 bg-amber-950/30 p-4 text-xs leading-relaxed text-amber-100">
+            <b>Importante: não existe forma responsável de garantir +6% nem retorno positivo em 1–2 meses.</b> As taxas exibidas abaixo são <b>resultados condicionais de um modelo ilustrativo</b> (momentum recente, volatilidade aproximada e distribuição normal); não foram calibradas nem verificadas fora da amostra para estas carteiras. Não são probabilidades observadas nem research de Goldman Sachs/J.P. Morgan. Custos, impostos, dividendos ex-data, gaps e slippage podem reduzir o retorno. Se a tese de uma ação perder validade, considera não entrar ou reduzir exposição. Confirma balanços, resultados oficiais e dados atuais antes de investir.
+          </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             {data.portfolios.map((pf, i) => (
               <button key={pf.profile} onClick={() => setActive(i)} className={`rounded-2xl border p-4 text-left transition ${active === i ? "border-emerald-500 bg-emerald-950/30" : "border-slate-800 bg-slate-900 hover:border-slate-600"}`}>

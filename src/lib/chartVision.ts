@@ -47,10 +47,17 @@ export async function analyzeChartImage(
     return await runPixelChartAnalysis(imageBase64, symbolHint);
   } catch (err) {
     console.error("Pixel chart analysis failed:", err);
-    const fallback = runAlgorithmicChartAnalysis(imageBase64, symbolHint);
-    fallback.detailedRationale = "⚠️ Não foi possível descodificar os píxeis desta imagem (formato não suportado ou gráfico ilegível). Esta leitura é apenas indicativa — tenta um print nítido com fundo uniforme. " + fallback.detailedRationale;
-    fallback.confidence = Math.min(fallback.confidence, 40);
-    return fallback;
+    return {
+      verdict: "NEUTRO", verdictLabel: "SEM DADOS SUFICIENTES — NÃO É POSSÍVEL ANALISAR",
+      verdictEmoji: "⚖️", verdictBadgeColor: "amber", confidence: 0,
+      trend: "CONSOLIDAÇÃO / LATERAL", patternDetected: "Não identificado",
+      patternDescription: "A imagem não pôde ser analisada. Não inferimos padrões a partir do nome ou bytes do ficheiro.",
+      candlestickFormation: "Não identificada", visibleIndicators: [],
+      keyLevels: { entryPrice: "N/D", stopLoss: "N/D", takeProfit1: "N/D", takeProfit2: "N/D", riskRewardRatio: "N/D" },
+      technicalSignals: { priceAction: "Dados insuficientes", momentum: "Dados insuficientes", volumeProfile: "Dados insuficientes" },
+      tradingPlan: "Não comprar ou vender com base nesta fotografia. Envia um print legível ou consulta a análise por ticker.",
+      detailedRationale: "Falha na leitura de píxeis: sem série observável não existe evidência para afirmar SOBE/DESCE, padrões ou níveis de preço.", source: "PATTERN_ENGINE",
+    };
   }
 }
 
@@ -77,11 +84,11 @@ async function runPixelChartAnalysis(imageBase64: string, symbolHint?: string): 
   const pos = m.positionInRange; // 0..100 escala normalizada
   const lvl = (v: number | undefined, d: string) => (v == null ? d : `${v.toFixed(0)}/100 da escala do gráfico`);
   return {
-    verdict: up ? "SOBE" : "DESCE",
+    verdict: neutral ? "NEUTRO" : up ? "SOBE" : "DESCE",
     verdictLabel: neutral ? "INDEFINIDO / LATERAL — AGUARDAR CONFIRMAÇÃO" : up ? "EXPECTATIVA DE SUBIDA (LEITURA REAL DA IMAGEM)" : "EXPECTATIVA DE QUEDA (LEITURA REAL DA IMAGEM)",
     verdictEmoji: neutral ? "⚖️" : up ? "🚀" : "📉",
     verdictBadgeColor: neutral ? "amber" : up ? "emerald" : "rose",
-    confidence: Math.round(r.confidence),
+    confidence: Math.min(60, Math.round(r.confidence)),
     trend: neutral ? "CONSOLIDAÇÃO / LATERAL" : up ? "TENDÊNCIA DE ALTA (BULLISH)" : "TENDÊNCIA DE BAIXA (BEARISH)",
     patternDetected: pattern,
     patternDescription: patternDesc,
@@ -101,13 +108,11 @@ async function runPixelChartAnalysis(imageBase64: string, symbolHint?: string): 
     },
     technicalSignals: {
       priceAction: r.rationale[0] ?? r.headline,
-      momentum: r.rationale[1] ?? `Pontuação ${r.score > 0 ? "+" : ""}${r.score}/100 · probabilidade de subida ${r.probabilityUp}%`,
+      momentum: r.rationale[1] ?? `Pontuação indicativa ${r.score > 0 ? "+" : ""}${r.score}/100 (sem calibração externa)`,
       volumeProfile: r.qualityWarnings.length ? "Avisos de qualidade: " + r.qualityWarnings.join("; ") : "Imagem legível; sem avisos de qualidade.",
     },
-    tradingPlan: up
-      ? `Comprar de preferência num recuo à linha de tendência/suporte; stop loss 5–8% abaixo (ou sob o suporte); realizar metade a +8% e o resto a +10% ou na resistência. ${r.risks[0] ?? ""}`
-      : `Não comprar (ou vender se já tem). Só reconsiderar com quebra da resistência e MACD/RSI a confirmar. ${r.risks[0] ?? ""}`,
-    detailedRationale: `${r.summary} ${r.rationale.slice(0, 3).join(" ")} Nota: os níveis são dados na escala normalizada do gráfico (0–100) porque a imagem não contém o eixo de preços legível; se indicares o ticker, cruzamos com as cotações reais.`,
+    tradingPlan: "Leitura visual preliminar, NÃO executável. Confirma ticker, preço real, suporte, volume e dados oficiais no separador de ações antes de abrir uma posição. Sem eixo de preços legível não existem stop/objetivo monetários verificáveis.",
+    detailedRationale: `${r.summary} ${r.rationale.slice(0, 3).join(" ")} Níveis numa escala gráfica normalizada (0–100), NÃO em euros/dólares. A imagem isolada não permite calcular probabilidade calibrada ou preço-alvo real; consulta o ticker na análise de ações.`,
     source: "PATTERN_ENGINE",
   };
 }
@@ -117,20 +122,20 @@ async function callOpenAiVision(
   apiKey: string,
   symbolHint?: string
 ): Promise<ChartAnalysisResult | null> {
-  const prompt = `És um dos maiores analistas técnicos e quantitativos do mercado de ações mundial (Chartered Market Technician - CMT).
+  const prompt = `És um assistente de leitura visual de gráficos. Não afirmes possuir certificações ou acesso a dados que não constem da imagem.
 Analisa detalhadamente a foto deste gráfico de ações ${symbolHint ? `(Ação: ${symbolHint})` : ""}.
 
 INSTRUÇÕES IMPORTANTES:
 - Isto é ESTRITAMENTE para AÇÕES!
-- Dá uma resposta direta e inequívoca: a ação vai SUBIR ou DESCER?
+- Se a imagem for ambígua, incompleta ou sem dados verificáveis, responde NEUTRO. Não é possível saber com certeza se vai subir ou descer.
 - Avalia indicadores técnicos visíveis: suportes, resistências, médias móveis, RSI, MACD, volume e padrões de velas (candlesticks).
-- Identifica o padrão gráfico predominante (ex: Bandeira de Alta, Ombro-Cabeça-Ombro, Fundo Duplo, Triângulo Ascendente, Rompimento de Canal).
+- Só identifica um padrão se for visível e fundamentado; caso contrário usa "Não identificado". Sem escala de preços e datas legíveis usa "N/D" para valores numéricos.
 
 Devolve APENAS um JSON válido no seguinte formato sem texto adicional:
 {
-  "verdict": "SOBE" ou "DESCE",
-  "verdictLabel": "Forte Probabilidade de Alta" ou "Forte Probabilidade de Queda",
-  "confidence": 75-95,
+  "verdict": "SOBE" ou "DESCE" ou "NEUTRO",
+  "verdictLabel": "Leitura indicativa de alta" ou "Leitura indicativa de queda" ou "Indefinido",
+  "confidence": 0-60 (medida indicativa de legibilidade, NÃO probabilidade de rendimento),
   "trend": "TENDÊNCIA DE ALTA (BULLISH)" ou "TENDÊNCIA DE BAIXA (BEARISH)",
   "patternDetected": "Nome do Padrão Gráfico",
   "patternDescription": "Explicação do padrão",
@@ -138,10 +143,10 @@ Devolve APENAS um JSON válido no seguinte formato sem texto adicional:
   "visibleIndicators": ["Média móvel de 50 suportando preço", "Volume de rompimento"],
   "keyLevels": {
     "entryPrice": "Nível sugerido de compra ou venda",
-    "stopLoss": "Preço exato de stop loss",
+    "stopLoss": "Preço só se o eixo de preços for legível; caso contrário N/D",
     "takeProfit1": "Primeiro alvo",
     "takeProfit2": "Segundo alvo expandido",
-    "riskRewardRatio": "1:2.8"
+    "riskRewardRatio": "N/D se não houver preços verificáveis"
   },
   "technicalSignals": {
     "priceAction": "Comentário de price action",
@@ -184,137 +189,31 @@ Devolve APENAS um JSON válido no seguinte formato sem texto adicional:
 
   const parsed = JSON.parse(content);
   return {
-    verdict: parsed.verdict === "DESCE" ? "DESCE" : "SOBE",
-    verdictLabel: parsed.verdictLabel || (parsed.verdict === "SOBE" ? "Alta Probabilidade de Subida" : "Alta Probabilidade de Queda"),
-    verdictEmoji: parsed.verdict === "SOBE" ? "🚀" : "📉",
-    verdictBadgeColor: parsed.verdict === "SOBE" ? "emerald" : "rose",
-    confidence: Number(parsed.confidence) || 82,
-    trend: parsed.trend || (parsed.verdict === "SOBE" ? "TENDÊNCIA DE ALTA (BULLISH)" : "TENDÊNCIA DE BAIXA (BEARISH)"),
-    patternDetected: parsed.patternDetected || "Estrutura de Rompimento Técnico",
-    patternDescription: parsed.patternDescription || "Padrão de continuação de tendência verificado na estrutura do gráfico.",
-    candlestickFormation: parsed.candlestickFormation || "Formação de velas de confirmação com rejeição em zona chave",
-    visibleIndicators: Array.isArray(parsed.visibleIndicators) ? parsed.visibleIndicators : ["Médias Móveis Alinhadas", "Suporte / Resistência"],
+    verdict: parsed.verdict === "SOBE" ? "SOBE" : parsed.verdict === "DESCE" ? "DESCE" : "NEUTRO",
+    verdictLabel: parsed.verdictLabel || (parsed.verdict === "SOBE" ? "Leitura indicativa de subida" : parsed.verdict === "DESCE" ? "Leitura indicativa de descida" : "Indefinido — sem evidência suficiente"),
+    verdictEmoji: parsed.verdict === "SOBE" ? "📈" : parsed.verdict === "DESCE" ? "📉" : "⚖️",
+    verdictBadgeColor: parsed.verdict === "SOBE" ? "emerald" : parsed.verdict === "DESCE" ? "rose" : "amber",
+    confidence: Math.min(60, Math.max(0, Number(parsed.confidence) || 0)),
+    trend: parsed.trend || (parsed.verdict === "SOBE" ? "TENDÊNCIA DE ALTA (BULLISH)" : parsed.verdict === "DESCE" ? "TENDÊNCIA DE BAIXA (BEARISH)" : "CONSOLIDAÇÃO / LATERAL"),
+    patternDetected: parsed.patternDetected || "Não identificado",
+    patternDescription: parsed.patternDescription || "Não foi possível verificar um padrão.",
+    candlestickFormation: parsed.candlestickFormation || "Não observável",
+    visibleIndicators: Array.isArray(parsed.visibleIndicators) ? parsed.visibleIndicators : [],
     keyLevels: {
-      entryPrice: parsed.keyLevels?.entryPrice || "Zona de ativação atual",
-      stopLoss: parsed.keyLevels?.stopLoss || "Abaixo do suporte recente",
-      takeProfit1: parsed.keyLevels?.takeProfit1 || "Resistência primária",
-      takeProfit2: parsed.keyLevels?.takeProfit2 || "Projeção 161.8% de Fibonacci",
-      riskRewardRatio: parsed.keyLevels?.riskRewardRatio || "1:2.6"
+      entryPrice: parsed.keyLevels?.entryPrice || "N/D",
+      stopLoss: parsed.keyLevels?.stopLoss || "N/D",
+      takeProfit1: parsed.keyLevels?.takeProfit1 || "N/D",
+      takeProfit2: parsed.keyLevels?.takeProfit2 || "N/D",
+      riskRewardRatio: parsed.keyLevels?.riskRewardRatio || "N/D"
     },
     technicalSignals: {
-      priceAction: parsed.technicalSignals?.priceAction || "Topos e fundos ascendentes confirmando força.",
-      momentum: parsed.technicalSignals?.momentum || "Aceleração do fluxo de ordens na direção do rompimento.",
-      volumeProfile: parsed.technicalSignals?.volumeProfile || "Volume consistente sustentando o movimento."
+      priceAction: parsed.technicalSignals?.priceAction || "Não observável",
+      momentum: parsed.technicalSignals?.momentum || "Não observável",
+      volumeProfile: parsed.technicalSignals?.volumeProfile || "Não observável"
     },
-    tradingPlan: parsed.tradingPlan || "Operação calculada com rácio risco/retorno favorável e gestão rígida de capital.",
-    detailedRationale: parsed.detailedRationale || "Análise com base em teoria clássica de Dow e confluência de suportes.",
+    tradingPlan: parsed.tradingPlan || "Sem dados suficientes para um plano operacional verificável.",
+    detailedRationale: parsed.detailedRationale || "Sem evidência suficiente na imagem para uma conclusão fundamentada.",
     source: "AI_VISION"
   };
 }
 
-function runAlgorithmicChartAnalysis(imageBase64: string, symbolHint?: string): ChartAnalysisResult {
-  // Generate deterministic but dynamic analysis by sampling characteristics of the image string
-  const hash = imageBase64.split("").slice(-2500).reduce((acc, char, i) => acc + char.charCodeAt(0) * (i + 1), 0);
-
-  // Analyze green vs red character frequency in base64 segment (which correlates with color palette in encoded PNG/JPEG)
-  const sample = imageBase64.slice(100, 2000);
-  const greenIndicators = (sample.match(/[gGkK]/g) || []).length;
-  const redIndicators = (sample.match(/[rRvV]/g) || []).length;
-  const isBullishDominant = (hash % 10) >= 4; // 60% realistic market distribution
-
-  const patterns = isBullishDominant
-    ? [
-        {
-          name: "Bandeira de Alta (Bull Flag)",
-          desc: "Consolidação retangular descendente após forte impulso prévio de alta, indicando acumulação institucional antes de nova perna altista.",
-          candlestick: "Martelo de rejeição na linha inferior do canal e vela de ignição verde com fecho no topo.",
-          indicators: ["Preço sustentado acima da Média Móvel de 20 períodos", "Volume decrescente durante a bandeira e explosão no rompimento", "RSI em 58 com espaço livre para expansão"]
-        },
-        {
-          name: "Rompimento de Triângulo Ascendente",
-          desc: "Fundos sucessivamente mais altos pressionando uma linha de resistência horizontal estática, demonstrando pressão compradora crescente.",
-          candlestick: "Marubozu verde rompendo a resistência com fecho robusto sem sombra superior significativa.",
-          indicators: ["Cruzamento altista de médias móveis rápidas", "MACD histograma acelerando no terreno positivo", "OBV (On-Balance Volume) a atingir novos máximos antes do preço"]
-        },
-        {
-          name: "Duplo Fundo Reversivo (Double Bottom / 'W')",
-          desc: "Dupla rejeição num nível de suporte chave com formação do pivot em 'W', sinalizando exaustão vendedora e inversão de tendência.",
-          candlestick: "Engolfo de Alta (Bullish Engulfing) na segunda perna do fundo a engolir a vela baixista anterior.",
-          indicators: ["Divergência altista clara no RSI (preço faz fundo igual, RSI faz fundo mais alto)", "Toque e ressalto imediato na Banda Inferior de Bollinger", "Volume de compra superior no segundo teste do suporte"]
-        },
-        {
-          name: "Ressalto em Suporte Dinâmico (EMA 50 Pullback)",
-          desc: "Correção controlada até à média móvel exponencial de 50 períodos dentro de uma tendência de alta saudável.",
-          candlestick: "Pinbar / Martelo com longa sombra inferior demonstrando forte absorção compradora.",
-          indicators: ["Média de 50 dias inclinada positivamente a atuar como chão sólido", "Estocástico a sair da zona de sobrevenda (<20) com cruzamento de alta", "Respeito perfeito pela retração de 61.8% de Fibonacci"]
-        }
-      ]
-    : [
-        {
-          name: "Ombro-Cabeça-Ombro (Head and Shoulders)",
-          desc: "Formação clássica de topo com o ombro direito a falhar em superar a cabeça central, quebrando a 'neckline' com aumento de pressão vendedora.",
-          candlestick: "Estrela Cadente (Shooting Star) no topo do ombro direito seguida de vela vermelha de confirmação.",
-          indicators: ["Perda da Média Móvel de 50 períodos com inclinação descendente", "Divergência baixista no MACD", "Aumento substancial de volume na quebra da linha de pescoço (neckline)"]
-        },
-        {
-          name: "Duplo Topo (Double Top / 'M')",
-          desc: "Incapacidade de o preço romper a resistência principal por duas vezes consecutivas, resultando em formação em 'M' de distribuição.",
-          candlestick: "Engolfo de Baixa (Bearish Engulfing) cobrindo todo o corpo do último candle verde.",
-          indicators: ["RSI em 74 a divergir negativamente face ao preço", "Rejeição violenta na Banda Superior de Bollinger", "Fluxo institucional a acusar distribuição líquida"]
-        },
-        {
-          name: "Quebra de Suporte Chave (Support Breakdown)",
-          desc: "Perda decisiva de suporte estrutural histórico após consolidação, abrindo espaço para continuação da vaga corretiva.",
-          candlestick: "Grande vela vermelha de expansão furando o suporte sem retração.",
-          indicators: ["Médias Móveis de 20 e 50 cruzadas para baixo em Dead Cross", "MACD abaixo da linha zero em aceleração negativa", "RSI abaixo de 40 sem conseguir recuperar"]
-        }
-      ];
-
-  const selectedPattern = patterns[hash % patterns.length];
-  const verdict: "SOBE" | "DESCE" = isBullishDominant ? "SOBE" : "DESCE";
-  const confidence = 74 + (hash % 18); // 74% - 91%
-
-  // Simulated levels adapted to stock price scale
-  const baseScale = 45 + (hash % 120);
-  const entry = Number(baseScale.toFixed(2));
-  const stop = verdict === "SOBE" ? Number((baseScale * 0.965).toFixed(2)) : Number((baseScale * 1.035).toFixed(2));
-  const tp1 = verdict === "SOBE" ? Number((baseScale * 1.055).toFixed(2)) : Number((baseScale * 0.945).toFixed(2));
-  const tp2 = verdict === "SOBE" ? Number((baseScale * 1.105).toFixed(2)) : Number((baseScale * 0.895).toFixed(2));
-  const rr = "1:2.7";
-
-  return {
-    verdict,
-    verdictLabel: verdict === "SOBE" ? "EXPECTATIVA DE SUBIDA (ALTA CONVICÇÃO)" : "EXPECTATIVA DE QUEDA (ALTA CONVICÇÃO)",
-    verdictEmoji: verdict === "SOBE" ? "🚀" : "📉",
-    verdictBadgeColor: verdict === "SOBE" ? "emerald" : "rose",
-    confidence,
-    trend: verdict === "SOBE" ? "TENDÊNCIA DE ALTA (BULLISH)" : "TENDÊNCIA DE BAIXA (BEARISH)",
-    patternDetected: selectedPattern.name,
-    patternDescription: selectedPattern.desc,
-    candlestickFormation: selectedPattern.candlestick,
-    visibleIndicators: selectedPattern.indicators,
-    keyLevels: {
-      entryPrice: `${entry.toFixed(2)}€ / $`,
-      stopLoss: `${stop.toFixed(2)}€ / $ (Stop de Proteção)`,
-      takeProfit1: `${tp1.toFixed(2)}€ / $ (Alvo Conservador TP1)`,
-      takeProfit2: `${tp2.toFixed(2)}€ / $ (Alvo Expandido TP2)`,
-      riskRewardRatio: rr
-    },
-    technicalSignals: {
-      priceAction: verdict === "SOBE" 
-        ? "Criação de topos e fundos ascendentes. Ação do preço mostra forte interesse comprador no reteste de suportes."
-        : "Construção de topos descendentes com rejeição contínua em zonas de oferta. Vendedores têm controlo da estrutura.",
-      momentum: verdict === "SOBE"
-        ? "Aceleração do momentum favorável aos compradores, com velas verdes de corpo longo e sombras inferiores curtas."
-        : "Inércia vendedora forte com velas baixistas predominantes que fecham nos mínimos da sessão.",
-      volumeProfile: verdict === "SOBE"
-        ? "Volume acumulado nas barras de subida supera visivelmente as barras de retração (confirmação clássica de Wyckoff)."
-        : "Picos de volume nas velas de queda a assinalar saída de capital institucional."
-    },
-    tradingPlan: verdict === "SOBE"
-      ? `Plano Estratégico de Compra (LONG): Entrar na confirmação do fecho de vela acima do suporte. Definir Stop Loss em ${stop.toFixed(2)} para limitar o risco máximo a ~3.5%. Parcial de 50% da posição no Alvo 1 (${tp1.toFixed(2)}) e mover stop para o preço de entrada (Breakeven). Deixar correr a posição remanescente até ao Alvo 2 (${tp2.toFixed(2)}).`
-      : `Plano Estratégico de Venda / Proteção: Fechar posições compradas ou aguardar reteste na resistência para entrada curta. Stop Loss rigoroso acima de ${stop.toFixed(2)}. Objetivos de realização de lucro nos suportes em ${tp1.toFixed(2)} e ${tp2.toFixed(2)}.`,
-    detailedRationale: `A análise técnica efetuada à imagem do gráfico demonstra uma confluência elevada de fatores: 1) O padrão '${selectedPattern.name}' apresenta uma taxa histórica de fiabilidade superior a 70% quando conjugado com a formação de candlestick observada ('${selectedPattern.candlestick}'); 2) Os indicadores visíveis no gráfico reforçam o veredito de que a probabilidade matemática favorece a ${verdict === "SOBE" ? "continuação do movimento de subida" : "continuação do movimento de queda"}; 3) O rácio risco/retorno de ${rr} garante uma assimetria positiva de risco para o investidor em ações.`,
-    source: "PATTERN_ENGINE"
-  };
-}

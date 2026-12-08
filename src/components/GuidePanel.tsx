@@ -18,6 +18,9 @@ export function GuidePanel({ g, symbol, currency }: { g: GuideAnalysis; symbol: 
   const [tab, setTab] = useState<"buy" | "wait">(g.semaforo.decision === "COMPRAR" ? "buy" : "wait");
   return (
     <div className="space-y-5">
+      <div className="rounded-xl border border-amber-800/50 bg-amber-950/20 p-3 text-xs text-amber-100">
+        <b>Leitura própria, não pesquisa de investimento institucional.</b> O semáforo resume sinais passados; não demonstra retorno futuro nem substitui relatórios da emitente. Fontes para validar: <a className="underline" target="_blank" rel="noopener noreferrer" href="https://www.goldmansachs.com/disclaimer/sales-and-trading-invest-rec-disclosures">Goldman Sachs — diferença entre ideias comerciais e research</a> · <a className="underline" target="_blank" rel="noopener noreferrer" href="https://am.jpmorgan.com/us/en/asset-management/institutional/insights/portfolio-insights/ltcma/">J.P. Morgan — hipóteses de longo prazo (não previsões desta ação)</a>. Nenhuma destas entidades recomendou aqui comprar/vender este ticker.
+      </div>
       {/* Semáforo */}
       <div className={`rounded-3xl border p-6 shadow-xl ${lightBox(g.semaforo.decisionLight)}`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
