@@ -7,7 +7,7 @@ import { ChartPhotoAnalyzer } from "@/components/ChartPhotoAnalyzer";
 import { MarketExplorer } from "@/components/MarketExplorer";
 import { WatchlistView } from "@/components/WatchlistView";
 import { ValuationCalculator } from "@/components/ValuationCalculator";
-import { PortfolioBuilder } from "@/components/PortfolioBuilder";
+import { TacticalRealityPanel } from "@/components/TacticalRealityPanel";
 import { StockFullAnalysis } from "@/lib/stockApi";
 import {
   TrendingUp,
@@ -201,7 +201,7 @@ export default function HomePage() {
         )}
 
         {/* Tab 6: Carteiras até 100k */}
-        {activeTab === "portfolio" && <PortfolioBuilder onSelectStock={handleSelectStock} />}
+        {activeTab === "portfolio" && <TacticalRealityPanel />}
 
         {/* Tab 5: Valuation DCF Calculator */}
         {activeTab === "calculator" && <ValuationCalculator />}
